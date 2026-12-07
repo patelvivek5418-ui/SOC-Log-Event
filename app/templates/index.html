@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1018">
+  <title>SOC Sentinel | Security Operations</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+  <script src="{{ url_for('static', filename='js/dashboard.js') }}" defer></script>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <a class="brand" href="{{ url_for('dashboard') }}">
+        <span class="brand-mark" aria-hidden="true">⌁</span>
+        <span><span class="brand-title">SOC Sentinel</span><span class="brand-subtitle">SECURITY OPERATIONS</span></span>
+      </a>
+      <div class="nav-label">Workspace</div>
+      <nav class="nav" aria-label="Main navigation">
+        <button class="nav-button active" data-page="dashboard"><span class="nav-icon">▦</span>Overview</button>
+        <button class="nav-button" data-page="alerts"><span class="nav-icon">⚑</span>Alerts <span class="nav-count" id="nav-alert-count">{{ stats.open_alerts }}</span></button>
+        <button class="nav-button" data-page="events"><span class="nav-icon">≋</span>Event log</button>
+        <button class="nav-button" data-page="incidents"><span class="nav-icon">◈</span>Incidents</button>
+        <button class="nav-button" data-page="history"><span class="nav-icon">◷</span>Activity history</button>
+      </nav>
+      <div class="side-bottom">
+        <div class="collector-card">
+          <div class="collector-head"><span class="live-dot"></span>Local demo</div>
+          <div class="collector-note">Run <code>python -m app.folder_watcher</code> to monitor the configured log folder recursively.</div>
+          <label class="collector-link" for="file-input">＋ Import log file</label>
+        </div>
+        <label id="select-all-alerts-control" class="sidebar-select hidden">
+          <input id="select-all-alerts" type="checkbox">
+          <span>Select all visible alerts</span>
+        </label>
+        <div class="profile"><div class="avatar">SA</div><div><div class="profile-name">Security Analyst</div><div class="profile-role">Analyst workspace</div></div></div>
+      </div>
+    </aside>
+
+    <main>
+      <header class="topbar">
+        <div class="crumb">Workspace <span aria-hidden="true"> / </span> <strong id="breadcrumb">Overview</strong></div>
+        <div class="top-actions">
+          <span class="system-state"><span class="live-dot"></span>Database connected</span>
+          <a class="button" href="{{ url_for('main.export_report') }}">⇩ <span>Export report</span></a>
+          <button class="button primary" id="upload-button" type="button">＋ <span>Import logs</span></button>
+          <input class="hidden" id="file-input" type="file" accept=".log,.txt,.csv,.json">
+        </div>
+      </header>
+
+      <div class="page-heading">
+        <div><h1 id="page-title">Security overview</h1><p class="subtitle" id="page-subtitle">Monitor your security posture and investigate recent activity.</p></div>
+        <div class="date-range">ALL IMPORTED EVENTS</div>
+      </div>
+
+      <section id="overview-section">
+        <div class="metrics">
+          <article class="metric"><div class="metric-top"><span>Total events</span><span class="metric-symbol">≋</span></div><div class="metric-value" id="metric-events">{{ stats.total_events }}</div><div class="metric-foot"><span>Stored security events</span></div></article>
+          <article class="metric"><div class="metric-top"><span>Open alerts</span><span class="metric-symbol red">⚑</span></div><div class="metric-value" id="metric-alerts">{{ stats.open_alerts }}</div><div class="metric-foot"><span class="trend" id="critical-count">{{ stats.critical_alerts }} critical</span><span>require review</span></div></article>
+          <article class="metric"><div class="metric-top"><span>Failed logins</span><span class="metric-symbol amber">⌁</span></div><div class="metric-value" id="metric-failed">{{ stats.failed_logins }}</div><div class="metric-foot"><span>Authentication events</span></div></article>
+          <article class="metric"><div class="metric-top"><span>Flagged IPs</span><span class="metric-symbol blue">◎</span></div><div class="metric-value" id="metric-ips">{{ stats.flagged_ips }}</div><div class="metric-foot"><span>Repeated login failures</span></div></article>
+        </div>
+
+        <div class="content-grid">
+          <section class="card">
+            <div class="card-heading"><div><div class="card-title">Event activity</div><div class="card-caption">Security events and alert volume over the last 24 hours</div></div><div class="chart-legend"><span class="legend-item"><i class="legend-dot"></i>Events</span><span class="legend-item"><i class="legend-dot alert"></i>Alerts</span></div></div>
+            <div class="chart-wrap"><svg id="activity-chart" viewBox="0 0 620 190" role="img" aria-label="Security event activity over the last 24 hours"></svg></div>
+          </section>
+          <section class="card">
+            <div class="card-heading"><div><div class="card-title">Alert severity</div><div class="card-caption">Distribution of detected alerts</div></div><span class="card-caption">All alerts</span></div>
+            <div class="donut-area">
+              <div id="severity-donut" class="donut"><div class="donut-center"><strong id="donut-total">0</strong><span>TOTAL</span></div></div>
+              <div id="severity-legend" class="severity-legend"></div>
+            </div>
+          </section>
+        </div>
+
+        <section class="card table-card">
+          <div class="table-toolbar">
+            <div><div class="card-title">Recent security events</div><div class="card-caption">Latest activity detected in your environment</div></div>
+            <div class="table-tools"><input id="event-search" class="search" type="search" placeholder="Search events, IPs…" aria-label="Search events"><select id="severity-filter" aria-label="Filter by severity"><option value="all">All severity</option><option>Critical</option><option>High</option><option>Medium</option><option>Low</option></select><button class="button" id="view-all-button" type="button">View all</button></div>
+          </div>
+          <div class="table-scroll"><table><thead><tr><th>Event</th><th>Severity</th><th>Source IP</th><th>Timestamp</th><th>Status</th><th></th></tr></thead><tbody id="events-body">
+            {% for event in events %}
+            <tr>
+              <td><div class="event-title">{{ event.title }}</div><div class="event-sub">{{ event.detail or event.username }}</div></td>
+              <td><span class="severity-badge sev-{{ event.severity|lower }}">{{ event.severity }}</span></td>
+              <td>{{ event.source_ip }}</td><td>{{ event.timestamp.strftime("%b %d, %H:%M") }} UTC</td>
+              <td><span class="status-badge {{ 'resolved' if event.status == 'Resolved' else '' }}">{{ event.status }}</span></td>
+              <td>{% if event.status != 'Resolved' %}<button class="action-link" data-resolve="{{ event.id }}" type="button">Resolve</button>{% endif %}</td>
+            </tr>
+            {% else %}
+            <tr><td class="empty-state" colspan="6">No security events yet. Import a log file to get started.</td></tr>
+            {% endfor %}
+          </tbody></table></div>
+        </section>
+        <div class="footer-note">Repeated-login detection flags five or more failed attempts from the same IP in one uploaded file. Validate findings before taking action.</div>
+      </section>
+
+      <section id="list-section" class="card table-card hidden">
+        <div class="table-toolbar">
+          <div><div class="card-title" id="list-title">Alerts</div><div class="card-caption" id="list-caption">Review and manage detections.</div></div>
+          <div class="table-tools">
+            <div id="alert-category-filters" class="alert-category-filters hidden">
+              <label><input id="filter-critical" type="checkbox" checked> Critical</label>
+              <label><input id="filter-suspicious" type="checkbox" checked> Suspicious <span>(High + Medium)</span></label>
+              <label><input id="filter-low" type="checkbox" checked> Low</label>
+            </div>
+            <input id="list-search" class="search" type="search" placeholder="Search…" aria-label="Search list">
+            <span id="selected-alert-count" class="selected-alert-count hidden">0 selected</span>
+            <button class="button hidden" id="bulk-resolve-button" type="button" disabled>Resolve selected</button>
+            <button class="button danger hidden" id="bulk-delete-alerts-button" type="button" disabled>Delete selected resolved</button>
+          </div>
+        </div>
+        <div class="table-scroll"><table><thead><tr><th id="selection-column" class="hidden">Select</th><th id="alert-id-column" class="hidden">ID</th><th>Event</th><th>Severity</th><th>Source IP</th><th>Timestamp</th><th>Status</th><th></th></tr></thead><tbody id="list-body"></tbody></table></div>
+      </section>
+
+      <section id="history-section" class="card table-card hidden">
+        <div class="table-toolbar">
+          <div><div class="card-title">Activity history</div><div class="card-caption">Recent imports, detections, analyst actions, and report exports</div></div>
+          <div class="table-tools">
+            <input id="history-search" class="search" type="search" placeholder="Search history…" aria-label="Search activity history">
+            <span id="selected-history-count" class="selected-alert-count">0 selected</span>
+            <button class="button danger" id="bulk-delete-history-button" type="button" disabled>Delete selected history</button>
+          </div>
+        </div>
+        <div class="table-scroll"><table><thead><tr><th><input id="select-all-history" type="checkbox" aria-label="Select all visible history entries"></th><th>ID</th><th>Action</th><th>Details</th><th>Timestamp</th><th></th></tr></thead><tbody id="history-body"></tbody></table></div>
+      </section>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</body>
+</html>
